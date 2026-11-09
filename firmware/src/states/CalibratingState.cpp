@@ -14,7 +14,10 @@ void CalibratingState::enter() {
 
 void CalibratingState::update() {
   inputController.update();
-  ledController.updateSpinner();
+  // Keep the host at rest while calibrating (otherwise the last motion report
+  // stays active and the view keeps moving).
+  hidController.sendNeutral();
+  ledController.update();
   sensorController.updateCalibration();
 
   if (sensorController.calibrationDone()) {

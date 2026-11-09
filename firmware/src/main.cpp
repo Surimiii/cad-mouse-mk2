@@ -15,17 +15,23 @@ void setup() {
   // Initialize USB HID first
   hidController.begin();
 
-  if (Config::ENABLE_TELEMETRY) {
-    Serial.begin(115200);
-    delay(200);
-  }
+  // Serial is always started so boot/error diagnostics can be read; the
+  // high-rate telemetry stream is controlled by Config::ENABLE_TELEMETRY.
+  Serial.begin(115200);
+  delay(200);
 
   inputController.begin();
   ledController.begin();
-  sensorController.begin();
+  const bool sensorsOk = sensorController.begin();
   motionController.reset();
   telemetryController.begin();
 
+  if (!sensorsOk) {
+    stateMachine.changeState(&StateMachine::errorState);
+    return;
+  }
+
+  Serial.println("CAD Mouse MK2: sensors OK, calibrating (do not touch the knob)");
   stateMachine.changeState(&StateMachine::calibratingState);
 }
 

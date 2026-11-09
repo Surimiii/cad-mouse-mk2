@@ -1,6 +1,11 @@
 #include "controllers/LEDController.h"
 #include "Config.h"
 
+namespace {
+constexpr unsigned long kSpinnerStepMs = 60;
+constexpr unsigned long kBlinkStepMs = 300;
+}  // namespace
+
 LEDController::LEDController()
     : ring_(Config::LED_COUNT, Config::PIN_LED_DATA,
             NEO_GRB + NEO_KHZ800) {}
@@ -20,7 +25,8 @@ unsigned long LEDController::toNeoColor(unsigned long color) {
 
 void LEDController::begin() {
   pinMode(Config::PIN_LED_LS, OUTPUT);
-  digitalWrite(Config::PIN_LED_LS, LOW);
+  isPowered_ = true;  // force the write below
+  setPower(false);
 
   ring_.begin();
   ring_.setBrightness(Config::LED_BRIGHTNESS);
@@ -33,9 +39,9 @@ void LEDController::setPower(bool enabled) {
   }
 
   isPowered_ = enabled;
-  digitalWrite(Config::PIN_LED_LS, enabled ? HIGH : LOW);
+  const bool level = (enabled == Config::POWER_SWITCH_ACTIVE_HIGH);
+  digitalWrite(Config::PIN_LED_LS, level ? HIGH : LOW);
   delay(10);
-  
 }
 
 void LEDController::setSolid(unsigned long color) {
@@ -50,30 +56,59 @@ void LEDController::startSpinner(unsigned long color) {
   mode_ = Mode::Spinner;
   color_ = toNeoColor(color);
   spinnerIndex_ = 0;
-  lastSpinnerStepMs_ = 0;
+  firstStep_ = true;
   setPower(true);
 }
 
-void LEDController::updateSpinner() {
-  if (mode_ != Mode::Spinner) {
-    return;
-  }
+void LEDController::startBlink(unsigned long color) {
+  mode_ = Mode::Blink;
+  color_ = toNeoColor(color);
+  blinkOn_ = false;
+  firstStep_ = true;
+  setPower(true);
+}
 
+void LEDController::update() {
   const unsigned long now = millis();
-  if (lastSpinnerStepMs_ != 0 && (now - lastSpinnerStepMs_) < 60) {
+  switch (mode_) {
+    case Mode::Spinner:
+      updateSpinner(now);
+      break;
+    case Mode::Blink:
+      updateBlink(now);
+      break;
+    default:
+      break;
+  }
+}
+
+void LEDController::updateSpinner(unsigned long now) {
+  if (!firstStep_ && (now - lastStepMs_) < kSpinnerStepMs) {
     return;
   }
-  lastSpinnerStepMs_ = now;
+  firstStep_ = false;
+  lastStepMs_ = now;
 
   fillAll(0);
-  int pixelCount = ring_.numPixels();
   ring_.setPixelColor(spinnerIndex_, color_);
   ring_.show();
 
   spinnerIndex_++;
-  if (spinnerIndex_ >= pixelCount) {
+  if (spinnerIndex_ >= ring_.numPixels()) {
     spinnerIndex_ = 0;
   }
+}
+
+void LEDController::updateBlink(unsigned long now) {
+  if (!firstStep_ && (now - lastStepMs_) < kBlinkStepMs) {
+    return;
+  }
+  firstStep_ = false;
+  lastStepMs_ = now;
+
+  blinkOn_ = !blinkOn_;
+  fillAll(blinkOn_ ? color_ : 0);
+  ring_.show();
 }
 
 void LEDController::off() {

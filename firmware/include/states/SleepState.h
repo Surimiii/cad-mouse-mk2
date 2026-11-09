@@ -7,4 +7,7 @@ class SleepState : public State {
   void enter() override;
   void update() override;
   void exit() override;
+
+ private:
+  unsigned long lastPollMs_ = 0;
 };
