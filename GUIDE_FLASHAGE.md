@@ -146,7 +146,9 @@ Si un axe part dans le mauvais sens, tu peux soit l'inverser dans 3DxWare
 | --- | --- | --- |
 | Pas de lecteur `RPI-RP2` | Câble USB « charge seule » ou bouton B relâché trop tôt | Essaie un autre câble (avec données) et refais §3.3 |
 | `Filename too long` / `$GIT_DIR too big` au build | Chemins longs Windows | `git config --global core.longpaths true` (§1) |
+| Upload : `Please specify upload_port` | XIAO en mode bootloader : PlatformIO ne trouve pas le lecteur `RPI-RP2` tout seul | Copier `.pio\build\seeed_xiao_rp2040\firmware.uf2` sur le lecteur `RPI-RP2`, ou `pio run -t upload --upload-port D:` (lettre du lecteur) |
 | Upload : `No such port` / timeout | Firmware planté ou port série absent | Mode bootloader manuel (§3.3) |
+| `ERROR … mask=0x7` alors que le XIAO est seul | Normal : aucune carte capteurs branchée | Rien à faire, le test du XIAO est réussi |
 | 🔴 Rouge clignotant, LEDs OK | Capteur mal soudé ou connecteur 2×6 mal enfoncé | Lis le moniteur série : `MAG1` = bas, `MAG2` = haut gauche, `MAG3` = haut droite |
 | Aucune LED et aucune donnée capteur | Interrupteurs AP22816**B** (commande inversée) | `POWER_SWITCH_ACTIVE_HIGH = false` dans `Config.h`, puis reflasher |
 | Souris absente de 3DxWare | Lignes VID/PID absentes, ou Windows a mémorisé l'ancienne identité | Vérifie `platformio.ini`, reflashe. Gestionnaire de périphériques → désinstaller l'appareil → rebrancher |

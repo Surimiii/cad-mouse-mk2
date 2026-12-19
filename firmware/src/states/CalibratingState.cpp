@@ -20,6 +20,16 @@ void CalibratingState::update() {
   ledController.update();
   sensorController.updateCalibration();
 
+  if (Config::ENABLE_AXIS_DIAG) {
+    static unsigned long lastHealthMs = 0;
+    const unsigned long now = millis();
+    if (now - lastHealthMs >= 2000) {
+      lastHealthMs = now;
+      Serial.print("[calib] ");
+      sensorController.printHealth();
+    }
+  }
+
   if (sensorController.calibrationDone()) {
     stateMachine.changeState(&StateMachine::idleState);
   }

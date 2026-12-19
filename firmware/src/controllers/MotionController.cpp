@@ -100,6 +100,11 @@ void MotionController::compute(const float raw[9], const float* baseline,
       acc += Config::DECOUPLE[i][j] * g[j];
     }
     y[i] = acc;
+    preFilter_[i] = acc;
+  }
+
+  for (int i = 0; i < 9; i++) {
+    deltas_[i] = raw[i] - baseline[i];
   }
 
   if (Config::MOTION_LEGACY_FILTER) {

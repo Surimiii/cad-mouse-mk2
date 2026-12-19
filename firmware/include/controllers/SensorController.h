@@ -32,7 +32,19 @@ class SensorController {
 
   const float* baseline() const;
 
+  // Diagnostic: per-sensor I2C transfer / data-valid status on Serial.
+  void printHealth();
+
  private:
+  // 7-bit I2C addresses: default (A0), MAG2 (A1), MAG1 (A2).
+  static constexpr uint8_t kAddrDefault = 0x35;
+  static constexpr uint8_t kAddrMag2 = 0x22;
+  static constexpr uint8_t kAddrMag1 = 0x78;
+
+  bool bringUp(ifx::tlx493d::TLx493D_A2B6& sensor, int pin,
+               TLx493D_IICAddressType_t target,
+               uint8_t targetAddr7);
+
   static void powerOff(int pin);
   static void powerOn(int pin);
   void resetCalibrationAccumulators();

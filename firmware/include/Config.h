@@ -8,6 +8,11 @@ namespace Config {
 // in the hot loop costs time. Boot/error diagnostics are always printed.
 constexpr bool ENABLE_TELEMETRY = false;
 
+// Axis diagnostic stream for firmware/tools/axis_test.py. Prints CSV lines
+// "D,<9 sensor deltas mT>,<6 axes before filter>,<6 axes sent>" ~25 times/s.
+// Leave off for normal use.
+constexpr bool ENABLE_AXIS_DIAG = false;
+
 // Hardware pins (XIAO RP2040)
 const int PIN_RIGHT_BTN = D0;
 const int PIN_LEFT_BTN = D2;

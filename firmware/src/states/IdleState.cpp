@@ -68,6 +68,34 @@ void IdleState::runMotionPipeline(float dt, unsigned long now) {
   if (telemetryController.enabled()) {
     telemetryController.publish(motion, buttonBits, hidReportSent);
   }
+
+  if (Config::ENABLE_AXIS_DIAG) {
+    static unsigned long lastHealthMs = 0;
+    if (now - lastHealthMs >= 1000) {
+      lastHealthMs = now;
+      sensorController.printHealth();
+    }
+    static unsigned long lastDiagMs = 0;
+    if (now - lastDiagMs >= 40) {
+      lastDiagMs = now;
+      const float* d = motionController.lastDeltas();
+      const float* p = motionController.lastPreFilter();
+      Serial.print('D');
+      for (int i = 0; i < 9; i++) {
+        Serial.print(',');
+        Serial.print(d[i], 3);
+      }
+      for (int i = 0; i < 6; i++) {
+        Serial.print(',');
+        Serial.print(p[i], 1);
+      }
+      for (int i = 0; i < 6; i++) {
+        Serial.print(',');
+        Serial.print(motion[i], 1);
+      }
+      Serial.println();
+    }
+  }
 }
 
 void IdleState::handleSleepTransition(unsigned long now) {

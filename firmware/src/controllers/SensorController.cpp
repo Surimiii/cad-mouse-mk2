@@ -9,7 +9,51 @@ using namespace ifx::tlx493d;
 namespace {
 constexpr unsigned long kCalibrationSampleIntervalMs = 10;
 constexpr uint32_t kI2cTimeoutMs = 25;
+constexpr int kBringUpAttempts = 4;
+
+bool probeAddress(uint8_t addr) {
+  Wire.beginTransmission(addr);
+  return Wire.endTransmission() == 0;
+}
 }  // namespace
+
+bool SensorController::bringUp(TLx493D_A2B6& sensor, int pin,
+                               TLx493D_IICAddressType_t target,
+                               uint8_t targetAddr7) {
+  for (int attempt = 0; attempt < kBringUpAttempts; attempt++) {
+    if (attempt > 0) {
+      // Retry: power-cycle this sensor so it is back at the default address,
+      // and point the library object back at the default address too
+      // (setIICAddress updates the object's address even if the write fails).
+      powerOff(pin);
+      delay(50);
+      sensor.setIICAddress(TLx493D_IIC_ADDR_A0_e);
+    }
+    powerOn(pin);
+    delay(5);
+
+    if (!probeAddress(kAddrDefault)) {
+      continue;  // not answering at its power-up address
+    }
+    sensor.begin(true, false, false, true);
+    if (target != TLx493D_IIC_ADDR_A0_e) {
+      sensor.setIICAddress(target);
+      delay(2);
+      // Success = answers at the new address and nobody is left on 0x35.
+      if (!probeAddress(targetAddr7) || probeAddress(kAddrDefault)) {
+        continue;
+      }
+    }
+    if (sensor.readRegisters()) {
+      if (attempt > 0) {
+        Serial.printf("Sensor at 0x%02X needed %d attempt(s)\n", targetAddr7,
+                      attempt + 1);
+      }
+      return true;
+    }
+  }
+  return false;
+}
 
 SensorController::SensorController()
     : mag1Sensor_(Wire, TLx493D_IIC_ADDR_A0_e),
@@ -35,7 +79,19 @@ bool SensorController::begin() {
   powerOff(Config::PIN_MAG1_LS);
   powerOff(Config::PIN_MAG2_LS);
   powerOff(Config::PIN_MAG3_LS);
-  delay(5);
+  // After a warm reset (firmware upload, watchdog) the sensors kept their
+  // assigned addresses: the enable pull-ups keep them on during reset, and
+  // even with VDD switched off they stay alive through the SDA/SCL pull-ups
+  // (ESD diodes). Hold both bus lines low while the rails are off so every
+  // sensor really resets to its default address; otherwise two sensors can
+  // end up sharing one address.
+  pinMode(PIN_WIRE0_SDA, OUTPUT);
+  pinMode(PIN_WIRE0_SCL, OUTPUT);
+  digitalWrite(PIN_WIRE0_SDA, LOW);
+  digitalWrite(PIN_WIRE0_SCL, LOW);
+  delay(100);
+  pinMode(PIN_WIRE0_SDA, INPUT);
+  pinMode(PIN_WIRE0_SCL, INPUT);
 
   Wire.begin();
   Wire.setClock(400000);
@@ -43,28 +99,43 @@ bool SensorController::begin() {
 
   failedMask_ = 0;
 
-  powerOn(Config::PIN_MAG1_LS);
-  if (!mag1Sensor_.begin(true, false, false, true) ||
-      !mag1Sensor_.setIICAddress(TLx493D_IIC_ADDR_A2_e) ||
-      !mag1Sensor_.setSensitivity(TLx493D_EXTRA_SHORT_RANGE_e)) {
+  // Note: the original firmware also called
+  // setSensitivity(TLx493D_EXTRA_SHORT_RANGE_e), but the A2B6 variant does not
+  // support that range: the library rejects it and leaves the sensor in its
+  // default range, which is what the gains in Config.h were tuned for.
+  // The call is therefore omitted.
+
+  // Bring sensors up one at a time and move each to its own address, checking
+  // on the bus that the move really happened (it occasionally does not, which
+  // leaves two sensors sharing 0x35). On failure: power-cycle and retry.
+  if (!bringUp(mag1Sensor_, Config::PIN_MAG1_LS, TLx493D_IIC_ADDR_A2_e,
+               kAddrMag1)) {
     failedMask_ |= 0x01;
   }
-  delay(10);
-
-  powerOn(Config::PIN_MAG2_LS);
-  if (!mag2Sensor_.begin(true, false, false, true) ||
-      !mag2Sensor_.setIICAddress(TLx493D_IIC_ADDR_A1_e) ||
-      !mag2Sensor_.setSensitivity(TLx493D_EXTRA_SHORT_RANGE_e)) {
+  if (!bringUp(mag2Sensor_, Config::PIN_MAG2_LS, TLx493D_IIC_ADDR_A1_e,
+               kAddrMag2)) {
     failedMask_ |= 0x02;
   }
-  delay(10);
-
-  powerOn(Config::PIN_MAG3_LS);
-  if (!mag3Sensor_.begin(true, false, false, true) ||
-      !mag3Sensor_.setSensitivity(TLx493D_EXTRA_SHORT_RANGE_e)) {
+  // MAG3 keeps the default address.
+  if (!bringUp(mag3Sensor_, Config::PIN_MAG3_LS, TLx493D_IIC_ADDR_A0_e,
+               kAddrDefault)) {
     failedMask_ |= 0x04;
   }
-  delay(10);
+
+  // begin() can report success even when the sensor never answers, and the
+  // library's read functions return true on failure (stale data). Check each
+  // sensor with a raw I2C transfer, which does report bus errors.
+  TLx493D_A2B6* sensors[3] = {&mag1Sensor_, &mag2Sensor_, &mag3Sensor_};
+  for (int i = 0; i < 3; i++) {
+    bool answered = false;
+    for (int attempt = 0; attempt < 3 && !answered; attempt++) {
+      answered = sensors[i]->readRegisters();
+      if (!answered) delay(5);
+    }
+    if (!answered) {
+      failedMask_ |= (1 << i);
+    }
+  }
 
   // A sensor can initialise but still not deliver data (e.g. bad solder joint).
   float probe[9];
@@ -196,3 +267,29 @@ float SensorController::maxDeviation(const float raw[9]) const {
 }
 
 const float* SensorController::baseline() const { return baseline_; }
+
+void SensorController::printHealth() {
+  TLx493D_A2B6* sensors[3] = {&mag1Sensor_, &mag2Sensor_, &mag3Sensor_};
+  Serial.print("H");
+  for (int i = 0; i < 3; i++) {
+    const bool i2cOk = sensors[i]->readRegisters();
+    const bool valid = sensors[i]->hasValidData();
+    const bool functional = sensors[i]->isFunctional();
+    double x = 0, y = 0, z = 0;
+    sensors[i]->getMagneticField(&x, &y, &z);
+    Serial.printf(",MAG%d i2c=%d valid=%d func=%d B=(%.2f %.2f %.2f)", i + 1,
+                  i2cOk, valid, functional, x, y, z);
+  }
+  Serial.println();
+
+  Serial.print("I2C scan:");
+  for (uint8_t addr = 0x08; addr <= 0x7F; addr++) {
+    Wire.beginTransmission(addr);
+    if (Wire.endTransmission() == 0) {
+      Serial.printf(" 0x%02X", addr);
+    }
+  }
+  Serial.printf("  | LS pins MAG1=%d MAG2=%d MAG3=%d\n",
+                digitalRead(Config::PIN_MAG1_LS), digitalRead(Config::PIN_MAG2_LS),
+                digitalRead(Config::PIN_MAG3_LS));
+}
