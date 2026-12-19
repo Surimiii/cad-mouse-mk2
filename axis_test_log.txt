@@ -1,0 +1,21 @@
+
+=== Deltas capteurs (mT, moyenne) ===
+geste            M1x    M1y    M1z    M2x    M2y    M2z    M3x    M3y    M3z
+repos          -0.07   0.01  -0.03   0.04   0.03   0.03   0.03  -0.05   0.02
+tourne_h      -10.81  -0.15  -3.43   8.08   8.19  -4.98   5.29 -10.26  -3.21
+tourne_ah       7.46  -0.56  -6.88  -5.50 -13.87  -0.44  -6.48   6.64   1.87
+
+=== Axes AVANT filtre / zone morte ===
+geste             Tx     Ty     Tz     Rx     Ry     Rz
+repos           -0.0   -0.1   -0.1    1.0   -0.2   -2.1
+tourne_h       -23.8  -20.8   93.0  -13.9   31.9 -386.5
+tourne_ah       42.2  -72.7   43.6  158.0   41.6  360.4
+
+=== Axes ENVOYÉS au PC (±350) ===
+geste             Tx     Ty     Tz     Rx     Ry     Rz
+repos            0.0    0.0    0.0    0.0    0.0    0.0
+tourne_h        -8.6   -5.1   80.6   -0.6   11.9 -350.0
+tourne_ah       27.6  -59.4   29.2  146.6   22.8  350.0
+
+=== Analyse par paire (sur les axes avant filtre) ===
+    tourne_h -> Rz    -386 | tourne_ah    -> Rz    +360  OK
